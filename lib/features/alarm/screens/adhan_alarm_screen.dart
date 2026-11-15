@@ -27,18 +27,17 @@ class _AdhanAlarmScreenState extends ConsumerState<AdhanAlarmScreen>
   late AnimationController _animController;
   Timer? _countdownTimer;
   int _remainingSeconds = 0;
+  bool _hasBeenResumed = false;
 
   @override
   void initState() {
     super.initState();
+    _hasBeenResumed = false;
     WidgetsBinding.instance.addObserver(this);
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
-
-    // Pastikan notifikasi suara bawaan sistem dibersihkan agar suara terpusat di audio player media
-    NotificationService().cancelAllAdhanNotifications();
 
     // Mulai adzan saat layar ini terbuka
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -48,10 +47,11 @@ class _AdhanAlarmScreenState extends ConsumerState<AdhanAlarmScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached ||
-        state == AppLifecycleState.hidden) {
-      // User keluar aplikasi (tekan tombol Home, buka recent apps, minimize, dll.)
+    if (state == AppLifecycleState.resumed) {
+      _hasBeenResumed = true;
+    } else if (_hasBeenResumed &&
+        (state == AppLifecycleState.paused || state == AppLifecycleState.detached)) {
+      // User keluar aplikasi (tekan tombol Home, buka recent apps, dll.)
       // Otomatis langsung matikan suara adzan tanpa harus menekan tombol Stop di layar!
       _stopAdhanAndClose();
     }
@@ -84,7 +84,7 @@ class _AdhanAlarmScreenState extends ConsumerState<AdhanAlarmScreen>
 
   void _stopAdhanAndClose() async {
     _countdownTimer?.cancel();
-    NotificationService().cancelAllAdhanNotifications();
+    NotificationService().cancelTestNotification();
     await ref.read(audioPreferencesProvider.notifier).stopAdhan();
     widget.onDismissed?.call();
     if (mounted) {

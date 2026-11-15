@@ -3,6 +3,7 @@ package com.sholatblok.sholatblok
 import android.app.ActivityOptions
 import android.app.AlarmManager
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -143,6 +144,7 @@ class MainActivity : FlutterActivity() {
             val receiverIntent = Intent(this, AdhanAlarmReceiver::class.java).apply {
                 putExtra("adhan_prayer_key", prayerKey)
                 putExtra("prayer_name", prayerName)
+                putExtra("alarm_id", id)
             }
             val receiverPendingIntent = PendingIntent.getBroadcast(
                 this,
@@ -183,6 +185,10 @@ class MainActivity : FlutterActivity() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             alarmManager.cancel(receiverPendingIntent)
+
+            // Bersihkan notifikasi sistem bila ada
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            notificationManager?.cancel(id)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -202,6 +208,14 @@ class MainActivity : FlutterActivity() {
         }
 
         if (payload != null && payload.startsWith("adhan:")) {
+            // Langsung hapus notifikasi sistem agar tidak ada banner tersisa di status bar / drawer
+            try {
+                val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                val alarmId = intent.getIntExtra("alarm_id", 777)
+                notificationManager?.cancel(alarmId)
+                notificationManager?.cancel(777)
+            } catch (_: Exception) {}
+
             intent.removeExtra("payload")
             intent.removeExtra("notification_payload")
             intent.removeExtra("adhan_prayer_key")
@@ -224,16 +238,20 @@ class MainActivity : FlutterActivity() {
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
+                WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
             )
 
             // Nyalakan layar secara fisik menggunakan WakeLock saat alarm tiba
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            @Suppress("DEPRECATION")
             val wakeLock = powerManager?.newWakeLock(
-                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                PowerManager.FULL_WAKE_LOCK or
+                PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                PowerManager.ON_AFTER_RELEASE,
                 "sholatblok:adhan_alarm_wake"
             )
-            wakeLock?.acquire(10000) // 10 detik
+            wakeLock?.acquire(15000) // 15 detik
         } catch (e: Exception) {
             e.printStackTrace()
         }

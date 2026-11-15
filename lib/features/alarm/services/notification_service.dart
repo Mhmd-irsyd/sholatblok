@@ -361,6 +361,14 @@ class NotificationService {
     debugPrint('[NotificationService] Test Adhan alarm scheduled in $secondsFromNow seconds (Pure Pop-up)');
   }
 
+  Future<void> cancelTestNotification() async {
+    await _notificationsPlugin.cancel(testNotificationId);
+    try {
+      const platform = MethodChannel('com.sholatblok/alarm_helper');
+      await platform.invokeMethod('cancelNativeAlarm', {'id': testNotificationId});
+    } catch (_) {}
+  }
+
   Future<void> cancelAllAdhanNotifications() async {
     // Batalkan seluruh antrean alarm 7 hari (200 s/d 270)
     for (int i = 0; i < 70; i++) {
