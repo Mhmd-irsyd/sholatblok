@@ -23,7 +23,7 @@ class AdhanAlarmScreen extends ConsumerStatefulWidget {
 }
 
 class _AdhanAlarmScreenState extends ConsumerState<AdhanAlarmScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late AnimationController _animController;
   Timer? _countdownTimer;
   int _remainingSeconds = 0;
@@ -31,6 +31,7 @@ class _AdhanAlarmScreenState extends ConsumerState<AdhanAlarmScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
@@ -43,6 +44,17 @@ class _AdhanAlarmScreenState extends ConsumerState<AdhanAlarmScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startAdhanPlayback();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      // User keluar aplikasi (tekan tombol Home, buka recent apps, minimize, dll.)
+      // Otomatis langsung matikan suara adzan tanpa harus menekan tombol Stop di layar!
+      _stopAdhanAndClose();
+    }
   }
 
   void _startAdhanPlayback() async {
@@ -83,6 +95,7 @@ class _AdhanAlarmScreenState extends ConsumerState<AdhanAlarmScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     _animController.dispose();
     ref.read(audioPreferencesProvider.notifier).stopAdhan();
@@ -94,70 +107,75 @@ class _AdhanAlarmScreenState extends ConsumerState<AdhanAlarmScreen>
   Widget build(BuildContext context) {
     final prayerName = AppConstants.prayerNameId[widget.prayerKey] ?? widget.prayerKey;
 
-    return Scaffold(
-      backgroundColor: AppTheme.darkBg,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // ── Header Status ──
-              Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryRose.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppTheme.lightRose.withValues(alpha: 0.3)),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.mosque_rounded, color: AppTheme.lightRose, size: 18),
-                        SizedBox(width: 8),
-                        Text(
-                          'ADZAN SEDANG BERKUMANDANG',
-                          style: TextStyle(
-                            color: AppTheme.lightRose,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
+    return PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (didPop, result) {
+        _stopAdhanAndClose();
+      },
+      child: Scaffold(
+        backgroundColor: AppTheme.darkBg,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // ── Header Status ──
+                Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryRose.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppTheme.lightRose.withValues(alpha: 0.3)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.mosque_rounded, color: AppTheme.lightRose, size: 18),
+                          SizedBox(width: 8),
+                          Text(
+                            'ADZAN SEDANG BERKUMANDANG',
+                            style: TextStyle(
+                              color: AppTheme.lightRose,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.2,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Waktunya Sholat',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.6),
-                      fontSize: 16,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    prayerName.toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 42,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 2,
-                    ),
-                  ),
-                  if (widget.prayerTimeStr != null)
-                    Text(
-                      'Pukul ${widget.prayerTimeStr}',
-                      style: const TextStyle(
-                        color: Color(0xFFD4A843),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
+                        ],
                       ),
                     ),
-                ],
-              ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Waktunya Sholat',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.6),
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      prayerName.toUpperCase(),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 42,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 2,
+                      ),
+                    ),
+                    if (widget.prayerTimeStr != null)
+                      Text(
+                        'Pukul ${widget.prayerTimeStr}',
+                        style: const TextStyle(
+                          color: Color(0xFFD4A843),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
 
               // ── Logo Tengah dengan Animasi Pulsa ──
               AnimatedBuilder(
@@ -245,6 +263,7 @@ class _AdhanAlarmScreenState extends ConsumerState<AdhanAlarmScreen>
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }

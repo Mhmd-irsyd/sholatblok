@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
@@ -21,7 +20,7 @@ class SoundSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SoundSettingsScreenState extends ConsumerState<SoundSettingsScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
 
   static const prayers = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
@@ -29,6 +28,7 @@ class _SoundSettingsScreenState extends ConsumerState<SoundSettingsScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final initialIndex =
         prayers.indexOf(widget.initialPrayerKey ?? 'fajr').clamp(0, prayers.length - 1);
     _tabController = TabController(
@@ -39,7 +39,17 @@ class _SoundSettingsScreenState extends ConsumerState<SoundSettingsScreen>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      ref.read(audioPreferencesProvider.notifier).stopPreview();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
     ref.read(audioPreferencesProvider.notifier).stopPreview();
     super.dispose();
@@ -242,101 +252,6 @@ class _SoundOptionPanel extends ConsumerWidget {
             side: const BorderSide(color: AppTheme.lightRose),
             padding: const EdgeInsets.symmetric(vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        ),
-
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppTheme.cardBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.primaryRose.withValues(alpha: 0.3)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Row(
-                children: [
-                  Icon(Icons.info_outline_rounded, color: AppTheme.lightRose, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'Pengguna Xiaomi / Poco / HyperOS',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Agar suara adzan dan pop-up tetap menyala tepat waktu meski history aplikasi dibersihkan:\n1. Izinkan "Mulai Otomatis" (Autostart).\n2. Atur Penghemat Baterai ke "Tidak ada pembatasan".\n3. Aktifkan "Tampilkan di Layar Kunci".',
-                style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton.icon(
-                      onPressed: () async {
-                        try {
-                          const platform = MethodChannel('com.sholatblok/alarm_helper');
-                          await platform.invokeMethod('openAutostartSettings');
-                        } catch (_) {}
-                      },
-                      icon: const Icon(Icons.flash_on_rounded, size: 16),
-                      label: const Text('1. Buka Mulai Otomatis (Autostart)'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppTheme.lightRose,
-                        backgroundColor: AppTheme.primaryRose.withValues(alpha: 0.2),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton.icon(
-                      onPressed: () async {
-                        try {
-                          const platform = MethodChannel('com.sholatblok/alarm_helper');
-                          await platform.invokeMethod('openBatteryOptimizationSettings');
-                        } catch (_) {}
-                      },
-                      icon: const Icon(Icons.battery_saver_rounded, size: 16),
-                      label: const Text('2. Buka Penghemat Baterai'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppTheme.lightRose,
-                        backgroundColor: AppTheme.primaryRose.withValues(alpha: 0.2),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton.icon(
-                      onPressed: () async {
-                        try {
-                          const platform = MethodChannel('com.sholatblok/alarm_helper');
-                          await platform.invokeMethod('openXiaomiPermissions');
-                        } catch (_) {}
-                      },
-                      icon: const Icon(Icons.screen_lock_portrait_rounded, size: 16),
-                      label: const Text('3. Buka Izin Layar Kunci & Pop-up'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppTheme.lightRose,
-                        backgroundColor: AppTheme.primaryRose.withValues(alpha: 0.2),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ),
         ),
 
