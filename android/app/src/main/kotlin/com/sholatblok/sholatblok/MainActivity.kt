@@ -1,5 +1,6 @@
 package com.sholatblok.sholatblok
 
+import android.app.ActivityOptions
 import android.app.AlarmManager
 import android.app.KeyguardManager
 import android.app.PendingIntent
@@ -74,6 +75,14 @@ class MainActivity : FlutterActivity() {
                     openXiaomiPermissions()
                     result.success(true)
                 }
+                "openAutostartSettings" -> {
+                    openAutostartSettings()
+                    result.success(true)
+                }
+                "openBatteryOptimizationSettings" -> {
+                    openBatteryOptimizationSettings()
+                    result.success(true)
+                }
                 "openFullScreenIntentSettings" -> {
                     openFullScreenIntentSettings()
                     result.success(true)
@@ -108,11 +117,21 @@ class MainActivity : FlutterActivity() {
                 putExtra("is_auto_popup", true)
             }
 
+            // Izin eksplisit untuk menembus proteksi Background Activity Launch di Android 14/15/16 (HyperOS 2.0)
+            val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ActivityOptions.makeBasic().apply {
+                    pendingIntentBackgroundActivityStartMode = ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }.toBundle()
+            } else {
+                null
+            }
+
             val activityPendingIntent = PendingIntent.getActivity(
                 this,
                 id,
                 showIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                options
             )
 
             // Gunakan setAlarmClock langsung dengan Activity PendingIntent!
@@ -242,6 +261,45 @@ class MainActivity : FlutterActivity() {
                 }
                 startActivity(intent)
             }
+        }
+    }
+
+    private fun openAutostartSettings() {
+        val intents = listOf(
+            Intent().setComponent(android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+            Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT),
+            Intent().setComponent(android.content.ComponentName("com.miui.securitycenter", "com.miui.powercenter.PowerSettings")),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+        )
+        for (intent in intents) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                return
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun openBatteryOptimizationSettings() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:$packageName")
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                startActivity(intent)
+                return
+            }
+        } catch (_: Exception) {}
+        try {
+            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            openXiaomiPermissions()
         }
     }
 

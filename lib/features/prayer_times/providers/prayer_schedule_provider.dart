@@ -45,7 +45,12 @@ class PrayerScheduleNotifier extends AsyncNotifier<PrayerSchedule?> {
       );
       NotificationService().updateOngoingPrayerNotification(schedule);
       NotificationService().scheduleApproachingPrayerReminders(schedule);
-      NotificationService().scheduleExactAdhanAlarms(schedule);
+      final weekSchedules = repo.calculateWeekSchedule(
+        lat: cached.lat!,
+        lon: cached.lon!,
+        cityName: cached.city ?? 'Lokasi Terakhir',
+      );
+      NotificationService().scheduleExactAdhanAlarmsForWeek(weekSchedules);
 
       // Coba perbarui GPS di background secara halus
       Future.microtask(() => refreshFromGps(silent: true));
@@ -80,7 +85,12 @@ class PrayerScheduleNotifier extends AsyncNotifier<PrayerSchedule?> {
 
       NotificationService().updateOngoingPrayerNotification(schedule);
       NotificationService().scheduleApproachingPrayerReminders(schedule);
-      NotificationService().scheduleExactAdhanAlarms(schedule);
+      final weekSchedules = repo.calculateWeekSchedule(
+        lat: position.latitude,
+        lon: position.longitude,
+        cityName: city,
+      );
+      NotificationService().scheduleExactAdhanAlarmsForWeek(weekSchedules);
 
       state = AsyncData(schedule);
       return schedule;
@@ -98,7 +108,12 @@ class PrayerScheduleNotifier extends AsyncNotifier<PrayerSchedule?> {
 
       NotificationService().updateOngoingPrayerNotification(schedule);
       NotificationService().scheduleApproachingPrayerReminders(schedule);
-      NotificationService().scheduleExactAdhanAlarms(schedule);
+      final weekSchedules = repo.calculateWeekSchedule(
+        lat: best.lat,
+        lon: best.lon,
+        cityName: best.city,
+      );
+      NotificationService().scheduleExactAdhanAlarmsForWeek(weekSchedules);
 
       state = AsyncData(schedule);
       return schedule;

@@ -273,39 +273,49 @@ class NotificationService {
     }
   }
 
-  /// 3. Jadwalkan Alarm & Suara Adzan TEPAT Waktu Sholat Tiba (Murni Pop-Up Langsung Tanpa Notifikasi)
-  Future<void> scheduleExactAdhanAlarms(PrayerSchedule schedule) async {
+  /// 3. Jadwalkan Alarm & Suara Adzan untuk 7 Hari ke Depan (Murni Pop-Up Langsung Tanpa Notifikasi)
+  Future<void> scheduleExactAdhanAlarmsForWeek(List<PrayerSchedule> weekSchedules) async {
     final now = DateTime.now();
+    final prayerKeys = AppConstants.prayerNameId.keys.toList();
 
-    for (final entry in schedule.prayerList) {
-      final key = entry.key;
-      final prayerTime = entry.value;
+    for (int dayIndex = 0; dayIndex < weekSchedules.length; dayIndex++) {
+      final dailySchedule = weekSchedules[dayIndex];
 
-      if (prayerTime == null || key == 'sunrise') continue;
+      for (final entry in dailySchedule.prayerList) {
+        final key = entry.key;
+        final prayerTime = entry.value;
 
-      if (prayerTime.isAfter(now)) {
-        final prayerName = AppConstants.prayerNameId[key] ?? key;
-        final notifId = 200 + (AppConstants.prayerNameId.keys.toList().indexOf(key));
+        if (prayerTime == null || key == 'sunrise') continue;
 
-        // Pastikan tidak ada banner notifikasi tersisa untuk adzan ini
-        await _notificationsPlugin.cancel(notifId);
+        if (prayerTime.isAfter(now)) {
+          final prayerIndex = prayerKeys.indexOf(key);
+          final notifId = 200 + (dayIndex * 10) + (prayerIndex >= 0 ? prayerIndex : 0);
+          final prayerName = AppConstants.prayerNameId[key] ?? key;
 
-        // Jadwalkan Native AlarmClock (otomatis membuka layar pop-up alarm sholat baik saat layar menyala maupun terkunci)
-        try {
-          const platform = MethodChannel('com.sholatblok/alarm_helper');
-          await platform.invokeMethod('scheduleNativeAlarm', {
-            'id': notifId,
-            'triggerAtMillis': prayerTime.millisecondsSinceEpoch,
-            'prayerKey': key,
-            'prayerName': prayerName,
-          });
-        } catch (e) {
-          debugPrint('[NotificationService] Native alarm schedule error: $e');
+          // Pastikan tidak ada banner notifikasi tersisa
+          await _notificationsPlugin.cancel(notifId);
+
+          try {
+            const platform = MethodChannel('com.sholatblok/alarm_helper');
+            await platform.invokeMethod('scheduleNativeAlarm', {
+              'id': notifId,
+              'triggerAtMillis': prayerTime.millisecondsSinceEpoch,
+              'prayerKey': key,
+              'prayerName': prayerName,
+            });
+          } catch (e) {
+            debugPrint('[NotificationService] Native alarm schedule error: $e');
+          }
+
+          debugPrint('[NotificationService] Scheduled (Day $dayIndex) Native Adhan Pop-up for $prayerName at $prayerTime (id: $notifId)');
         }
-
-        debugPrint('[NotificationService] Scheduled EXACT Native Adhan Pop-up for $prayerName at $prayerTime');
       }
     }
+  }
+
+  /// Kompatibilitas mundur: Jadwalkan Alarm untuk jadwal harian
+  Future<void> scheduleExactAdhanAlarms(PrayerSchedule schedule) async {
+    await scheduleExactAdhanAlarmsForWeek([schedule]);
   }
 
   /// 4. Fitur Pengujian: Jadwalkan Alarm Adzan [secondsFromNow] detik dari sekarang
@@ -352,7 +362,8 @@ class NotificationService {
   }
 
   Future<void> cancelAllAdhanNotifications() async {
-    for (int i = 0; i < 6; i++) {
+    // Batalkan seluruh antrean alarm 7 hari (200 s/d 270)
+    for (int i = 0; i < 70; i++) {
       await _notificationsPlugin.cancel(200 + i);
       try {
         const platform = MethodChannel('com.sholatblok/alarm_helper');

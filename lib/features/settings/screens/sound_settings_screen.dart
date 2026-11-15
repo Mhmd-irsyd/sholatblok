@@ -272,27 +272,69 @@ class _SoundOptionPanel extends ConsumerWidget {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Agar layar alarm langsung menyala otomatis saat layar terkunci (bukan cuma banner notifikasi): pastikan izin "Tampilkan di Layar Kunci" diaktifkan.',
-                style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.3),
+                'Agar suara adzan dan pop-up tetap menyala tepat waktu meski history aplikasi dibersihkan:\n1. Izinkan "Mulai Otomatis" (Autostart).\n2. Atur Penghemat Baterai ke "Tidak ada pembatasan".\n3. Aktifkan "Tampilkan di Layar Kunci".',
+                style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
               ),
               const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton.icon(
-                  onPressed: () async {
-                    try {
-                      const platform = MethodChannel('com.sholatblok/alarm_helper');
-                      await platform.invokeMethod('openXiaomiPermissions');
-                    } catch (_) {}
-                  },
-                  icon: const Icon(Icons.settings_suggest_rounded, size: 16),
-                  label: const Text('Buka Pengaturan Izin Layar Kunci'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppTheme.lightRose,
-                    backgroundColor: AppTheme.primaryRose.withValues(alpha: 0.2),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        try {
+                          const platform = MethodChannel('com.sholatblok/alarm_helper');
+                          await platform.invokeMethod('openAutostartSettings');
+                        } catch (_) {}
+                      },
+                      icon: const Icon(Icons.flash_on_rounded, size: 16),
+                      label: const Text('1. Buka Mulai Otomatis (Autostart)'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppTheme.lightRose,
+                        backgroundColor: AppTheme.primaryRose.withValues(alpha: 0.2),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
                   ),
-                ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        try {
+                          const platform = MethodChannel('com.sholatblok/alarm_helper');
+                          await platform.invokeMethod('openBatteryOptimizationSettings');
+                        } catch (_) {}
+                      },
+                      icon: const Icon(Icons.battery_saver_rounded, size: 16),
+                      label: const Text('2. Buka Penghemat Baterai'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppTheme.lightRose,
+                        backgroundColor: AppTheme.primaryRose.withValues(alpha: 0.2),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        try {
+                          const platform = MethodChannel('com.sholatblok/alarm_helper');
+                          await platform.invokeMethod('openXiaomiPermissions');
+                        } catch (_) {}
+                      },
+                      icon: const Icon(Icons.screen_lock_portrait_rounded, size: 16),
+                      label: const Text('3. Buka Izin Layar Kunci & Pop-up'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppTheme.lightRose,
+                        backgroundColor: AppTheme.primaryRose.withValues(alpha: 0.2),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

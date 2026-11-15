@@ -1,12 +1,30 @@
 package com.sholatblok.sholatblok
 
+import android.app.ActivityOptions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.PowerManager
 
 class AdhanAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Cek jika sinyal berasal dari Boot / Restart HP
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+            intent.action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            intent.action == "android.intent.action.QUICKBOOT_POWERON") {
+            // Bangunkan MainActivity untuk menjadwalkan ulang seluruh alarm sholat 7 hari
+            val rescheduleIntent = Intent(context, MainActivity::class.java).apply {
+                action = "com.sholatblok.RESCHEDULE_AFTER_BOOT"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                putExtra("is_boot_reschedule", true)
+            }
+            try {
+                context.startActivity(rescheduleIntent)
+            } catch (_: Exception) {}
+            return
+        }
+
         val prayerKey = intent.getStringExtra("adhan_prayer_key") ?: "dhuhr"
 
         // 1. Nyalakan CPU & Layar secara fisik dengan WakeLock selama 10 detik
@@ -36,9 +54,17 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             putExtra("is_auto_popup", true)
         }
 
+        val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ActivityOptions.makeBasic().apply {
+                pendingIntentBackgroundActivityStartMode = ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+            }.toBundle()
+        } else {
+            null
+        }
+
         // Buka Activity langsung ke depan
         try {
-            context.startActivity(launchIntent)
+            context.startActivity(launchIntent, options)
         } catch (e: Exception) {
             e.printStackTrace()
         }
