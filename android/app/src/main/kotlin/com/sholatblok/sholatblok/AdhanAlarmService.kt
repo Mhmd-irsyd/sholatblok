@@ -147,6 +147,11 @@ class AdhanAlarmService : Service() {
         )
         AdhanAlarmScheduler.appendDebugLog(this, "svc_audio:$audioStatus")
 
+        // Jika startForeground gagal/diblokir OS, wajib stopSelf() agar Android tidak melempar ForegroundServiceDidNotStartInTimeException
+        if (!fgsStarted) {
+            stopSelf()
+        }
+
         return START_NOT_STICKY
     }
 

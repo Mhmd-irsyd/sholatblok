@@ -2,7 +2,7 @@ name: sholatblok
 description: "Aplikasi pengingat sholat dengan notifikasi tepat waktu dan suara adzan kustom."
 publish_to: 'none'
 
-version: 1.0.16+17
+version: 1.0.17+18
 
 environment:
   sdk: ^3.11.4
