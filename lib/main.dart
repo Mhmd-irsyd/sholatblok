@@ -22,9 +22,7 @@ void openAdhanScreen(String prayerKey) {
     return;
   }
 
-  // Batalkan / heningkan suara notifikasi bawaan agar suara adzan terpusat di audio player
-  // sehingga volume bisa dibesarkan dan dikecilkan secara penuh oleh tombol HP!
-  NotificationService().cancelAllAdhanNotifications();
+  NotificationService().cancelTestNotification();
 
   _isAdhanScreenShowing = true;
   _lastAdhanScreenOpenedAt = now;

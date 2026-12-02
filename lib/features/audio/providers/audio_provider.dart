@@ -2,12 +2,30 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../repositories/audio_repository.dart';
 import '../domain/audio_preference.dart';
+import '../../alarm/services/notification_service.dart';
 import '../../prayer_times/providers/prayer_schedule_provider.dart';
 
 final audioRepositoryProvider = FutureProvider<AudioRepository>((ref) async {
   final prefs = await ref.watch(sharedPreferencesProvider.future);
   return AudioRepository(prefs);
 });
+
+Future<void> _syncNativeAudioSettings(AudioRepository repo) async {
+  final allPrefs = repo.getAllAudioPreferences();
+  final modes = <String, String>{};
+  final customPaths = <String, String>{};
+  for (final entry in allPrefs.entries) {
+    modes[entry.key] = entry.value.mode;
+    if (entry.value.customFilePath != null) {
+      customPaths[entry.key] = entry.value.customFilePath!;
+    }
+  }
+  await NotificationService().syncAudioSettings(
+    modes: modes,
+    customPaths: customPaths,
+    durationSeconds: repo.getAdhanDuration(),
+  );
+}
 
 // ──────────────────────────────────────────
 // State untuk Durasi Suara Adzan
@@ -17,12 +35,14 @@ class AdhanDurationNotifier extends AsyncNotifier<int> {
   @override
   Future<int> build() async {
     final repo = await ref.read(audioRepositoryProvider.future);
+    await _syncNativeAudioSettings(repo);
     return repo.getAdhanDuration();
   }
 
   Future<void> setDuration(int seconds) async {
     final repo = await ref.read(audioRepositoryProvider.future);
     await repo.setAdhanDuration(seconds);
+    await _syncNativeAudioSettings(repo);
     state = AsyncData(seconds);
   }
 }
@@ -41,6 +61,7 @@ class AudioPreferencesNotifier
   @override
   Future<Map<String, AudioPreference>> build() async {
     final repo = await ref.read(audioRepositoryProvider.future);
+    await _syncNativeAudioSettings(repo);
     return repo.getAllAudioPreferences();
   }
 
@@ -50,6 +71,7 @@ class AudioPreferencesNotifier
   ) async {
     final repo = await ref.read(audioRepositoryProvider.future);
     await repo.saveAudioPreference(prayerKey, preference);
+    await _syncNativeAudioSettings(repo);
 
     // Update state lokal
     final current = state.valueOrNull ?? {};

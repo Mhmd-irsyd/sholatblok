@@ -3,9 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/prayer_time_utils.dart';
-import '../../alarm/screens/adhan_alarm_screen.dart';
 import '../../alarm/services/notification_service.dart';
-import '../../prayer_times/providers/prayer_schedule_provider.dart';
 import '../../audio/domain/audio_preference.dart';
 import '../../audio/providers/audio_provider.dart';
 
@@ -191,13 +189,9 @@ class _SoundOptionPanel extends ConsumerWidget {
         ElevatedButton.icon(
           onPressed: () {
             ref.read(audioPreferencesProvider.notifier).stopPreview();
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => AdhanAlarmScreen(
-                  prayerKey: prayerKey,
-                  prayerTimeStr: 'Sekarang',
-                ),
-              ),
+            NotificationService().triggerAdhanNow(
+              prayerKey: prayerKey,
+              prayerTimeStr: 'Sekarang',
             );
           },
           icon: const Icon(Icons.alarm_rounded, color: Colors.white),
@@ -216,32 +210,28 @@ class _SoundOptionPanel extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: () async {
             ref.read(audioPreferencesProvider.notifier).stopPreview();
-            await NotificationService().scheduleTestAlarm(secondsFromNow: 5, prayerKey: prayerKey);
+            final perms = await NotificationService().checkAlarmPermissions();
+            final notifOk = perms['notificationsEnabled'] != false;
+            final exactOk = perms['exactAlarmAllowed'] != false;
+            final fullScreenOk = perms['fullScreenIntentAllowed'] != false;
+            final miuiLockOk = perms['miuiLockScreenAllowed'] != false;
+            final miuiBgOk = perms['miuiBgStartAllowed'] != false;
+
             if (!context.mounted) return;
-            showDialog(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                backgroundColor: AppTheme.cardBg,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                title: const Row(
-                  children: [
-                    Icon(Icons.timer_rounded, color: AppTheme.lightRose),
-                    SizedBox(width: 8),
-                    Text('Alarm 5 Detik Siap!', style: TextStyle(color: Colors.white, fontSize: 16)),
-                  ],
-                ),
-                content: const Text(
-                  'Alarm adzan akan berdering dalam 5 detik.\n\nSilakan KUNCI layar HP Anda sekarang untuk menguji apakah suara adzan berbunyi dan alarm menyala saat layar mati!',
-                  style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('OK, Siap Kunci HP', style: TextStyle(color: AppTheme.lightRose, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            );
+
+            if (!notifOk || !exactOk || !fullScreenOk || !miuiLockOk || !miuiBgOk) {
+              await _showMissingPermissionsDialog(
+                context,
+                notifOk: notifOk,
+                exactOk: exactOk,
+                fullScreenOk: fullScreenOk,
+                miuiLockOk: miuiLockOk,
+                miuiBgOk: miuiBgOk,
+              );
+              return;
+            }
+
+            await _scheduleAndAnnounceTestAlarm(context);
           },
           icon: const Icon(Icons.screen_lock_portrait_rounded, color: AppTheme.lightRose),
           label: const Text(
@@ -304,6 +294,122 @@ class _SoundOptionPanel extends ConsumerWidget {
     );
   }
 
+  Future<void> _scheduleAndAnnounceTestAlarm(BuildContext context) async {
+    await NotificationService().scheduleTestAlarm(
+      secondsFromNow: 5,
+      prayerKey: prayerKey,
+    );
+    if (!context.mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.cardBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.timer_rounded, color: AppTheme.lightRose),
+            SizedBox(width: 8),
+            Text('Alarm 5 Detik Siap!', style: TextStyle(color: Colors.white, fontSize: 16)),
+          ],
+        ),
+        content: const Text(
+          'Alarm adzan akan berdering dalam 5 detik.\n\nSilakan KUNCI layar HP Anda sekarang untuk menguji apakah suara adzan berbunyi dan pop-up menyala saat layar mati!',
+          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(
+              'OK, Siap Kunci HP',
+              style: TextStyle(color: AppTheme.lightRose, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showMissingPermissionsDialog(
+    BuildContext context, {
+    required bool notifOk,
+    required bool exactOk,
+    required bool fullScreenOk,
+    required bool miuiLockOk,
+    required bool miuiBgOk,
+  }) async {
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.cardBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Izin Layar Kunci Belum Aktif',
+          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Agar pop-up adzan bisa muncul di atas layar kunci, izinkan pengaturan yang diblokir berikut:',
+              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            if (!fullScreenOk)
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => NotificationService().openPermissionSetting('openFullScreenIntentSettings'),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
+                  child: const Text('Izinkan Notifikasi Layar Penuh'),
+                ),
+              ),
+            if (!notifOk)
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => NotificationService().openPermissionSetting('openAppNotificationSettings'),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
+                  child: const Text('Aktifkan Izin Notifikasi'),
+                ),
+              ),
+            if (!exactOk)
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => NotificationService().openPermissionSetting('openExactAlarmSettings'),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
+                  child: const Text('Izinkan Alarm & Pengingat'),
+                ),
+              ),
+            if (!miuiLockOk || !miuiBgOk)
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => NotificationService().openPermissionSetting('openXiaomiPermissions'),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
+                  child: const Text('Izinkan Layar Kunci & Pop-up (Xiaomi)'),
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Tutup', style: TextStyle(color: Colors.white54)),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await _scheduleAndAnnounceTestAlarm(context);
+            },
+            child: const Text('Tetap Uji (5 Detik)', style: TextStyle(color: AppTheme.lightRose, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _durationChip(WidgetRef ref, String label, int value, int selectedValue) {
     final isSelected = value == selectedValue;
     return ChoiceChip(
@@ -324,10 +430,6 @@ class _SoundOptionPanel extends ConsumerWidget {
 
   void _updateMode(WidgetRef ref, AudioPreference newPref) {
     ref.read(audioPreferencesProvider.notifier).updatePreference(prayerKey, newPref);
-    final schedule = ref.read(prayerScheduleProvider).valueOrNull;
-    if (schedule != null) {
-      NotificationService().scheduleExactAdhanAlarms(schedule);
-    }
   }
 
   Future<void> _pickCustomFile(BuildContext context, WidgetRef ref) async {

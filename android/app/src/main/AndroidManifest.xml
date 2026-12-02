@@ -41,10 +41,6 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/LaunchTheme"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:showOnLockScreen="true"
-            android:inheritShowWhenLocked="true"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
@@ -57,6 +53,27 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- Activity Pop-Up Alarm Adzan Khusus (Muncul langsung di atas Layar Kunci) -->
+        <activity
+            android:name=".AdhanPopupActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.sholatblok.alarm"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:showOnLockScreen="true"
+            android:inheritShowWhenLocked="true"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Black.NoTitleBar" />
+
+        <!-- Foreground Service Alarm Adzan Native (Audio & Bangunkan Layar Kunci) -->
+        <service
+            android:name=".AdhanAlarmService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Receiver Alarm Adzan Native (setAlarmClock lockscreen auto popup & Auto Reschedule on Boot) -->
         <receiver

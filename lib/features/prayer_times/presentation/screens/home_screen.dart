@@ -7,7 +7,6 @@ import 'package:hijri/hijri_calendar.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/prayer_time_utils.dart';
-import '../../../alarm/screens/adhan_alarm_screen.dart';
 import '../../../alarm/services/notification_service.dart';
 import '../../providers/prayer_schedule_provider.dart';
 import '../widgets/prayer_card.dart';
@@ -66,15 +65,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (!_triggeredPrayersToday.contains(triggerId)) {
           _triggeredPrayersToday.add(triggerId);
 
-          debugPrint('[HomeScreen] WAKTU ADZAN TIBA! Membuka pop-up alarm untuk $key');
+          debugPrint('[HomeScreen] WAKTU ADZAN TIBA! Memicu layanan alarm native untuk $key');
 
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => AdhanAlarmScreen(
-                prayerKey: key,
-                prayerTimeStr: PrayerTimeUtils.formatTime(time),
-              ),
-            ),
+          NotificationService().triggerAdhanNow(
+            prayerKey: key,
+            prayerTimeStr: PrayerTimeUtils.formatTime(time),
           );
           break;
         }

@@ -5,7 +5,6 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/prayer_time_utils.dart';
-import '../../../../main.dart';
 import '../../prayer_times/domain/models/prayer_schedule.dart';
 
 class NotificationService {
@@ -159,11 +158,6 @@ class NotificationService {
       } catch (e) {
         debugPrint('[NotificationService] Exact alarm permission request: $e');
       }
-      try {
-        await androidPlugin.requestFullScreenIntentPermission();
-      } catch (e) {
-        debugPrint('[NotificationService] Full screen intent permission request: $e');
-      }
     }
   }
 
@@ -302,6 +296,7 @@ class NotificationService {
               'triggerAtMillis': prayerTime.millisecondsSinceEpoch,
               'prayerKey': key,
               'prayerName': prayerName,
+              'prayerTimeStr': PrayerTimeUtils.formatTime(prayerTime),
             });
           } catch (e) {
             debugPrint('[NotificationService] Native alarm schedule error: $e');
@@ -319,17 +314,16 @@ class NotificationService {
   }
 
   /// 4. Fitur Pengujian: Jadwalkan Alarm Adzan [secondsFromNow] detik dari sekarang
-  /// Murni memicu pop-up layar alarm secara langsung tanpa banner notifikasi!
+  /// Mengandalkan 100% jalur asli AlarmManager.setAlarmClock -> AdhanAlarmReceiver -> AdhanAlarmService
   Future<void> scheduleTestAlarm({
     int secondsFromNow = 5,
     String prayerKey = 'dhuhr',
   }) async {
     final prayerName = AppConstants.prayerNameId[prayerKey] ?? 'Dzuhur';
 
-    // Bersihkan notifikasi uji coba lama jika ada
-    await _notificationsPlugin.cancel(testNotificationId);
+    // Bersihkan alarm uji coba lama jika ada
+    await cancelTestNotification();
 
-    // 1. Jadwalkan lewat sistem AlarmManager Android (menembus layar kunci & saat layar menyala)
     try {
       final triggerAtMillis = DateTime.now().add(Duration(seconds: secondsFromNow)).millisecondsSinceEpoch;
       const platform = MethodChannel('com.sholatblok/alarm_helper');
@@ -338,27 +332,80 @@ class NotificationService {
         'triggerAtMillis': triggerAtMillis,
         'prayerKey': prayerKey,
         'prayerName': prayerName,
+        'prayerTimeStr': 'Uji Coba',
       });
     } catch (e) {
       debugPrint('[NotificationService] Native test alarm schedule error: $e');
     }
 
-    // 2. Dual-redundancy: Timer internal untuk memastikan berdering tepat di detik ke-5 saat HP sedang menyala atau baru saja dikunci
-    Future.delayed(Duration(seconds: secondsFromNow), () async {
-      // 1. Bangunkan layar dan aktifkan FLAG_SHOW_WHEN_LOCKED secara native
-      try {
-        const platform = MethodChannel('com.sholatblok/alarm_helper');
-        await platform.invokeMethod('wakeScreen');
-      } catch (_) {}
+    debugPrint('[NotificationService] Native Test Adhan alarm scheduled in $secondsFromNow seconds');
+  }
 
-      // 2. Tampilkan AdhanAlarmScreen melalui openAdhanScreen (dengan debounce & singleton lock)
-      // Murni pop-up layar penuh langsung tanpa notifikasi banner!
-      try {
-        openAdhanScreen(prayerKey);
-      } catch (_) {}
-    });
+  /// Memicu pop-up & suara adzan native seketika (digunakan saat uji layar atau waktu sholat tiba)
+  Future<void> triggerAdhanNow({
+    required String prayerKey,
+    String? prayerName,
+    String? prayerTimeStr,
+    int alarmId = testNotificationId,
+  }) async {
+    try {
+      const platform = MethodChannel('com.sholatblok/alarm_helper');
+      await platform.invokeMethod('triggerNativeAdhanNow', {
+        'alarmId': alarmId,
+        'prayerKey': prayerKey,
+        'prayerName': prayerName ?? (AppConstants.prayerNameId[prayerKey] ?? prayerKey),
+        'prayerTimeStr': prayerTimeStr ?? 'Sekarang',
+      });
+    } catch (e) {
+      debugPrint('[NotificationService] triggerAdhanNow error: $e');
+    }
+  }
 
-    debugPrint('[NotificationService] Test Adhan alarm scheduled in $secondsFromNow seconds (Pure Pop-up)');
+  /// Menghentikan suara & layanan adzan native yang sedang berjalan
+  Future<void> stopNativeAdhan() async {
+    try {
+      const platform = MethodChannel('com.sholatblok/alarm_helper');
+      await platform.invokeMethod('stopNativeAdhan');
+    } catch (_) {}
+  }
+
+  /// Menyinkronkan mode suara, path MP3 kustom, & durasi auto-stop ke Native Preferences
+  Future<void> syncAudioSettings({
+    required Map<String, String> modes,
+    required Map<String, String> customPaths,
+    required int durationSeconds,
+  }) async {
+    try {
+      const platform = MethodChannel('com.sholatblok/alarm_helper');
+      await platform.invokeMethod('syncAudioSettings', {
+        'modes': modes,
+        'customPaths': customPaths,
+        'durationSeconds': durationSeconds,
+      });
+    } catch (e) {
+      debugPrint('[NotificationService] syncAudioSettings error: $e');
+    }
+  }
+
+  /// Mengecek kelengkapan izin OS Android / Xiaomi agar pop-up & suara bisa menembus layar kunci
+  Future<Map<String, dynamic>> checkAlarmPermissions() async {
+    try {
+      const platform = MethodChannel('com.sholatblok/alarm_helper');
+      final res = await platform.invokeMethod<Map<dynamic, dynamic>>('checkAlarmPermissions');
+      if (res != null) {
+        return res.map((k, v) => MapEntry(k.toString(), v));
+      }
+    } catch (e) {
+      debugPrint('[NotificationService] checkAlarmPermissions error: $e');
+    }
+    return {};
+  }
+
+  Future<void> openPermissionSetting(String methodName) async {
+    try {
+      const platform = MethodChannel('com.sholatblok/alarm_helper');
+      await platform.invokeMethod(methodName);
+    } catch (_) {}
   }
 
   Future<void> cancelTestNotification() async {
