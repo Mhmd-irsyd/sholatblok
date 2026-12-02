@@ -237,7 +237,7 @@ class _SoundOptionPanel extends ConsumerWidget {
               return;
             }
 
-            await _scheduleAndAnnounceTestAlarm(context);
+            await _scheduleAndAnnounceTestAlarm(context, lastDebugLog: lastDebugLog);
           },
           icon: const Icon(Icons.screen_lock_portrait_rounded, color: AppTheme.lightRose),
           label: const Text(
@@ -300,7 +300,10 @@ class _SoundOptionPanel extends ConsumerWidget {
     );
   }
 
-  Future<void> _scheduleAndAnnounceTestAlarm(BuildContext context) async {
+  Future<void> _scheduleAndAnnounceTestAlarm(
+    BuildContext context, {
+    String lastDebugLog = '',
+  }) async {
     await NotificationService().scheduleTestAlarm(
       secondsFromNow: 5,
       prayerKey: prayerKey,
@@ -318,9 +321,22 @@ class _SoundOptionPanel extends ConsumerWidget {
             Text('Alarm 5 Detik Siap!', style: TextStyle(color: Colors.white, fontSize: 16)),
           ],
         ),
-        content: const Text(
-          'Alarm adzan akan berdering dalam 5 detik.\n\nSilakan KUNCI layar HP Anda sekarang untuk menguji apakah suara adzan berbunyi dan pop-up menyala saat layar mati!',
-          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Alarm adzan akan berdering dalam 5 detik.\n\nSilakan KUNCI layar HP Anda sekarang untuk menguji apakah suara adzan berbunyi dan pop-up menyala saat layar mati!',
+              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            ),
+            if (lastDebugLog.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Diagnosa uji sebelumnya:\n$lastDebugLog',
+                style: const TextStyle(color: Colors.white38, fontSize: 11),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -361,10 +377,25 @@ class _SoundOptionPanel extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Agar pop-up adzan wajib muncul di atas layar kunci dan tidak diblokir sistem, aktifkan izin berikut:',
-                style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+                'Android / Xiaomi masih memblokir pop-up dari luar aplikasi karena izin berikut belum aktif:\n\n• Jika tombol saklar terkunci/abu-abu ("Setelan terbatas"), buka Info Aplikasi dahulu lalu aktifkan "Izinkan setelan terbatas" di bagian bawah.',
+                style: TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.4),
               ),
               const SizedBox(height: 12),
+              if (!overlayOk || !fullScreenOk)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () => NotificationService().openPermissionSetting('openAppDetailsSettings'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.lightRose,
+                        side: const BorderSide(color: AppTheme.lightRose),
+                      ),
+                      child: const Text('0. Info Aplikasi (Izinkan Setelan Terbatas)'),
+                    ),
+                  ),
+                ),
               if (!fullScreenOk)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -443,7 +474,7 @@ class _SoundOptionPanel extends ConsumerWidget {
           TextButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              await _scheduleAndAnnounceTestAlarm(context);
+              await _scheduleAndAnnounceTestAlarm(context, lastDebugLog: lastDebugLog);
             },
             child: const Text('Tetap Uji (5 Detik)', style: TextStyle(color: AppTheme.lightRose, fontWeight: FontWeight.bold)),
           ),

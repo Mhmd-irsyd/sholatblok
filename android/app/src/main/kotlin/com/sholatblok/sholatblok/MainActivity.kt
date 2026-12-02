@@ -125,6 +125,10 @@ class MainActivity : FlutterActivity() {
                     openOverlaySettings()
                     result.success(true)
                 }
+                "openAppDetailsSettings" -> {
+                    openAppDetailsSettings()
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -300,5 +304,17 @@ class MainActivity : FlutterActivity() {
             } catch (_: Exception) {}
         }
         openXiaomiPermissions()
+    }
+
+    private fun openAppDetailsSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            openXiaomiPermissions()
+        }
     }
 }

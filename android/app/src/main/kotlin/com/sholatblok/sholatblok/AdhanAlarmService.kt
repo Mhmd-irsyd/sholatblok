@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 
@@ -61,6 +63,8 @@ class AdhanAlarmService : Service() {
     }
 
     private var screenWakeLock: PowerManager.WakeLock? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var delayedWakeRunnable: Runnable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -93,6 +97,8 @@ class AdhanAlarmService : Service() {
             popupIntent = popupIntent,
         )
 
+        // 1. Kirim startForeground dengan fullScreenIntent SAAT LAYAR MASIH MATI,
+        // sehingga SystemUI memicu FullScreenIntent sebelum wakeLock menyalakan layar.
         var fgsStarted = false
         try {
             val primaryType = when {
@@ -130,15 +136,7 @@ class AdhanAlarmService : Service() {
             } catch (_: Exception) {}
         }
 
-        acquireScreenWakeLock()
-
-        try {
-            startActivity(popupIntent, AdhanAlarmScheduler.backgroundLaunchOptionsBundle())
-            AdhanAlarmScheduler.appendDebugLog(this, "svc_act_ok")
-        } catch (e: Exception) {
-            AdhanAlarmScheduler.appendDebugLog(this, "svc_act_err:${e.javaClass.simpleName}")
-        }
-
+        // 2. Mulai putar audio adzan segera setelah ForegroundService aktif
         val audioStatus = AdhanMediaEngine.start(
             context = applicationContext,
             alarmId = alarmId,
@@ -147,7 +145,21 @@ class AdhanAlarmService : Service() {
         )
         AdhanAlarmScheduler.appendDebugLog(this, "svc_audio:$audioStatus")
 
-        // Jika startForeground gagal/diblokir OS, wajib stopSelf() agar Android tidak melempar ForegroundServiceDidNotStartInTimeException
+        // 3. Coba luncurkan Activity pop-up (efektif saat layar menyala / izin overlay aktif)
+        try {
+            startActivity(popupIntent, AdhanAlarmScheduler.backgroundLaunchOptionsBundle())
+            AdhanAlarmScheduler.appendDebugLog(this, "svc_act_ok")
+        } catch (e: Exception) {
+            AdhanAlarmScheduler.appendDebugLog(this, "svc_act_err:${e.javaClass.simpleName}")
+        }
+
+        // 4. Beri jeda singkat (350ms) agar SystemUI memproses FullScreenIntent terlebih dahulu,
+        // lalu nyalakan layar secara fisik sebagai cadangan bila layar masih mati.
+        delayedWakeRunnable?.let { handler.removeCallbacks(it) }
+        val wakeTask = Runnable { acquireScreenWakeLock() }
+        delayedWakeRunnable = wakeTask
+        handler.postDelayed(wakeTask, 350L)
+
         if (!fgsStarted) {
             stopSelf()
         }
@@ -158,6 +170,7 @@ class AdhanAlarmService : Service() {
     private fun acquireScreenWakeLock() {
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            if (pm.isInteractive) return
             if (screenWakeLock == null) {
                 @Suppress("DEPRECATION")
                 screenWakeLock = pm.newWakeLock(
@@ -172,6 +185,8 @@ class AdhanAlarmService : Service() {
     }
 
     private fun releaseScreenWakeLock() {
+        delayedWakeRunnable?.let { handler.removeCallbacks(it) }
+        delayedWakeRunnable = null
         try {
             if (screenWakeLock?.isHeld == true) screenWakeLock?.release()
         } catch (_: Exception) {}
