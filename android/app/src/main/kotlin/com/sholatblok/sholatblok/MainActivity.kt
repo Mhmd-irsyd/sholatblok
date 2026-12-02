@@ -161,6 +161,7 @@ class MainActivity : FlutterActivity() {
             "miuiLockScreenAllowed" to miuiLockScreenAllowed,
             "miuiBgStartAllowed" to miuiBgStartAllowed,
             "isXiaomi" to Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true),
+            "lastDebugLog" to AdhanAlarmScheduler.getLastDebugLog(applicationContext),
         )
     }
 

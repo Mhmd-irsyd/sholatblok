@@ -73,6 +73,7 @@ class AdhanPopupActivity : Activity() {
         applyLockScreenWindowFlags()
 
         createdAtMs = System.currentTimeMillis()
+        AdhanAlarmScheduler.appendDebugLog(this, "popup_created")
         readExtras(intent)
         buildContentView()
 
@@ -352,7 +353,7 @@ class AdhanPopupActivity : Activity() {
             !isChangingConfigurations &&
             resumedWhileInteractive &&
             pm?.isInteractive == true &&
-            elapsed > 600L
+            elapsed > 1200L
         ) {
             stopAdhanAndFinish()
         }

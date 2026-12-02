@@ -214,19 +214,25 @@ class _SoundOptionPanel extends ConsumerWidget {
             final notifOk = perms['notificationsEnabled'] != false;
             final exactOk = perms['exactAlarmAllowed'] != false;
             final fullScreenOk = perms['fullScreenIntentAllowed'] != false;
+            final overlayOk = perms['overlayAllowed'] != false;
             final miuiLockOk = perms['miuiLockScreenAllowed'] != false;
             final miuiBgOk = perms['miuiBgStartAllowed'] != false;
+            final isXiaomi = perms['isXiaomi'] == true;
+            final lastDebugLog = (perms['lastDebugLog'] ?? '').toString();
 
             if (!context.mounted) return;
 
-            if (!notifOk || !exactOk || !fullScreenOk || !miuiLockOk || !miuiBgOk) {
+            if (!notifOk || !exactOk || !fullScreenOk || !overlayOk || !miuiLockOk || !miuiBgOk) {
               await _showMissingPermissionsDialog(
                 context,
                 notifOk: notifOk,
                 exactOk: exactOk,
                 fullScreenOk: fullScreenOk,
+                overlayOk: overlayOk,
                 miuiLockOk: miuiLockOk,
                 miuiBgOk: miuiBgOk,
+                isXiaomi: isXiaomi,
+                lastDebugLog: lastDebugLog,
               );
               return;
             }
@@ -334,8 +340,11 @@ class _SoundOptionPanel extends ConsumerWidget {
     required bool notifOk,
     required bool exactOk,
     required bool fullScreenOk,
+    required bool overlayOk,
     required bool miuiLockOk,
     required bool miuiBgOk,
+    required bool isXiaomi,
+    required String lastDebugLog,
   }) async {
     await showDialog(
       context: context,
@@ -343,55 +352,88 @@ class _SoundOptionPanel extends ConsumerWidget {
         backgroundColor: AppTheme.cardBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
-          'Izin Layar Kunci Belum Aktif',
+          'Izin Pop-Up Layar Kunci Belum Aktif',
           style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Agar pop-up adzan bisa muncul di atas layar kunci, izinkan pengaturan yang diblokir berikut:',
-              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
-            ),
-            const SizedBox(height: 12),
-            if (!fullScreenOk)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => NotificationService().openPermissionSetting('openFullScreenIntentSettings'),
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
-                  child: const Text('Izinkan Notifikasi Layar Penuh'),
-                ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Agar pop-up adzan wajib muncul di atas layar kunci dan tidak diblokir sistem, aktifkan izin berikut:',
+                style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
               ),
-            if (!notifOk)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => NotificationService().openPermissionSetting('openAppNotificationSettings'),
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
-                  child: const Text('Aktifkan Izin Notifikasi'),
+              const SizedBox(height: 12),
+              if (!fullScreenOk)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () => NotificationService().openPermissionSetting('openFullScreenIntentSettings'),
+                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
+                      child: const Text('1. Izinkan Notifikasi Layar Penuh'),
+                    ),
+                  ),
                 ),
-              ),
-            if (!exactOk)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => NotificationService().openPermissionSetting('openExactAlarmSettings'),
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
-                  child: const Text('Izinkan Alarm & Pengingat'),
+              if (!overlayOk)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () => NotificationService().openPermissionSetting('openOverlaySettings'),
+                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
+                      child: const Text('2. Izinkan Tampil di Atas Aplikasi Lain'),
+                    ),
+                  ),
                 ),
-              ),
-            if (!miuiLockOk || !miuiBgOk)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => NotificationService().openPermissionSetting('openXiaomiPermissions'),
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
-                  child: const Text('Izinkan Layar Kunci & Pop-up (Xiaomi)'),
+              if (isXiaomi && (!overlayOk || !fullScreenOk || !miuiLockOk || !miuiBgOk))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () => NotificationService().openPermissionSetting('openXiaomiPermissions'),
+                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
+                      child: const Text('3. Buka Izin Layar Kunci & Pop-up (Xiaomi)'),
+                    ),
+                  ),
                 ),
-              ),
-          ],
+              if (!notifOk)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () => NotificationService().openPermissionSetting('openAppNotificationSettings'),
+                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
+                      child: const Text('Aktifkan Izin Notifikasi'),
+                    ),
+                  ),
+                ),
+              if (!exactOk)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () => NotificationService().openPermissionSetting('openExactAlarmSettings'),
+                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryRose),
+                      child: const Text('Izinkan Alarm & Pengingat'),
+                    ),
+                  ),
+                ),
+              if (lastDebugLog.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Log uji terakhir: $lastDebugLog',
+                  style: const TextStyle(color: Colors.white38, fontSize: 11),
+                ),
+              ],
+            ],
+          ),
         ),
         actions: [
           TextButton(

@@ -2,10 +2,14 @@ package com.sholatblok.sholatblok
 
 import android.app.ActivityOptions
 import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,6 +24,8 @@ object AdhanAlarmScheduler {
     private const val FLUTTER_PREFS = "FlutterSharedPreferences"
     private const val KEY_ALARMS_JSON = "scheduled_alarms_json"
     private const val KEY_DURATION = "adhan_duration_seconds"
+    private const val KEY_DEBUG_LOG = "last_alarm_debug_log"
+    const val POPUP_CHANNEL_ID = "sholatblok_adhan_popup_v5"
 
     fun scheduleAlarm(
         context: Context,
@@ -199,6 +205,97 @@ object AdhanAlarmScheduler {
         } else {
             null
         }
+    }
+
+    fun buildPopupIntent(
+        context: Context,
+        alarmId: Int,
+        prayerKey: String,
+        prayerName: String,
+        prayerTimeStr: String,
+        durationSeconds: Int,
+        audioMode: String,
+    ): Intent {
+        return Intent(context, AdhanPopupActivity::class.java).apply {
+            action = "com.sholatblok.ADHAN_POPUP"
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("alarm_id", alarmId)
+            putExtra("adhan_prayer_key", prayerKey)
+            putExtra("prayer_name", prayerName)
+            putExtra("prayer_time_str", prayerTimeStr)
+            putExtra("duration_seconds", durationSeconds)
+            putExtra("audio_mode", audioMode)
+        }
+    }
+
+    fun ensurePopupChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (nm.getNotificationChannel(POPUP_CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    POPUP_CHANNEL_ID,
+                    "Layar Penuh Alarm Adzan",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "Membangunkan layar kunci saat waktu sholat tiba"
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    setBypassDnd(true)
+                    enableLights(true)
+                    enableVibration(false)
+                    setSound(null, null)
+                }
+                nm.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    fun buildAlarmNotification(
+        context: Context,
+        alarmId: Int,
+        prayerName: String,
+        popupIntent: Intent,
+    ): Notification {
+        ensurePopupChannel(context)
+        val fullScreenPendingIntent = PendingIntent.getActivity(
+            context,
+            alarmId,
+            popupIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            backgroundLaunchOptionsBundle(),
+        )
+        return NotificationCompat.Builder(context, POPUP_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Waktunya Sholat $prayerName")
+            .setContentText("Adzan sedang berkumandang")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .setContentIntent(fullScreenPendingIntent)
+            .build()
+    }
+
+    fun appendDebugLog(context: Context, message: String) {
+        val prefs = context.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+        val prev = prefs.getString(KEY_DEBUG_LOG, "") ?: ""
+        val combined = if (prev.isBlank()) message else "$prev | $message"
+        val trimmed = if (combined.length > 400) combined.takeLast(400) else combined
+        prefs.edit().putString(KEY_DEBUG_LOG, trimmed).apply()
+    }
+
+    fun clearDebugLog(context: Context) {
+        context.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_DEBUG_LOG)
+            .apply()
+    }
+
+    fun getLastDebugLog(context: Context): String {
+        return context.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_DEBUG_LOG, "") ?: ""
     }
 
     private fun saveScheduledAlarmEntry(
