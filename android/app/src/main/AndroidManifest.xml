@@ -20,7 +20,6 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
 
     <!-- Agar alarm tidak terganggu mode Doze / Battery Saver -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -74,9 +73,9 @@
             android:name=".AdhanAlarmService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="systemExempted|mediaPlayback" />
+            android:foregroundServiceType="mediaPlayback" />
 
-        <!-- Receiver Alarm Adzan Native (setAlarmClock lockscreen auto popup & Auto Reschedule on Boot) -->
+        <!-- Receiver Alarm Adzan Native (setAlarmClock & Auto Reschedule on Boot) -->
         <receiver
             android:name=".AdhanAlarmReceiver"
             android:exported="true">
@@ -88,21 +87,18 @@
             </intent-filter>
         </receiver>
 
-        <!-- Receiver untuk android_alarm_manager_plus -->
+        <!-- Receiver bawaan flutter_local_notifications (untuk pengingat 10 menit sebelum sholat) -->
         <receiver
-            android:name="dev.fluttercommunity.plus.androidalarmmanager.AlarmBroadcastReceiver"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
             android:exported="false" />
-        <service
-            android:name="dev.fluttercommunity.plus.androidalarmmanager.AlarmService"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
-        <!-- Receiver untuk boot (agar alarm dijadwalkan ulang setelah HP restart) -->
         <receiver
-            android:name="dev.fluttercommunity.plus.androidalarmmanager.RebootBroadcastReceiver"
-            android:exported="true">
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
 

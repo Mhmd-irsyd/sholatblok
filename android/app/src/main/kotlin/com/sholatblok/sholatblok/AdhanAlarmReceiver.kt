@@ -38,9 +38,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         }
         AdhanAlarmScheduler.appendDebugLog(context, "rx_ok(fs=$fsPerm,ov=$ovPerm)")
 
-        // PENTING: Gunakan HANYA PARTIAL_WAKE_LOCK (CPU saja, JANGAN nyalakan layar dulu di sini!)
-        // Jika layar sudah keburu menyala sebelum setFullScreenIntent dikirim, Android akan
-        // menganggap layar sedang aktif dan MENAHAN fullScreenIntent agar tidak pop-up!
+        // Pegang CPU WakeLock saja (tanpa menyalakan layar dulu agar FullScreenIntent tidak dibatalkan OS)
         try {
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             val cpuLock = pm?.newWakeLock(
@@ -52,8 +50,6 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             AdhanAlarmScheduler.appendDebugLog(context, "wl_err:${e.javaClass.simpleName}")
         }
 
-        // Jalankan ForegroundService secara tunggal agar startForeground + fullScreenIntent
-        // dieksekusi sekali secara atomik saat layar masih dalam kondisi mati/terkunci.
         try {
             AdhanAlarmService.startAlarm(
                 context = context,
@@ -65,24 +61,23 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             AdhanAlarmScheduler.appendDebugLog(context, "rx_svc_sent")
         } catch (e: Exception) {
             AdhanAlarmScheduler.appendDebugLog(context, "rx_svc_err:${e.javaClass.simpleName}")
-            // Fallback darurat hanya jika startForegroundService ditolak OS
-            val config = AdhanAlarmScheduler.getAudioConfig(context, prayerKey)
-            val popupIntent = AdhanAlarmScheduler.buildPopupIntent(
-                context = context,
-                alarmId = alarmId,
-                prayerKey = prayerKey,
-                prayerName = prayerName,
-                prayerTimeStr = prayerTimeStr,
-                durationSeconds = config.durationSeconds,
-                audioMode = config.mode,
-            )
-            val audioStatus = AdhanMediaEngine.start(
-                context = context.applicationContext,
-                alarmId = alarmId,
-                prayerKey = prayerKey,
-            )
-            AdhanAlarmScheduler.appendDebugLog(context, "rx_fb_audio:$audioStatus")
             try {
+                val config = AdhanAlarmScheduler.getAudioConfig(context, prayerKey)
+                val popupIntent = AdhanAlarmScheduler.buildPopupIntent(
+                    context = context,
+                    alarmId = alarmId,
+                    prayerKey = prayerKey,
+                    prayerName = prayerName,
+                    prayerTimeStr = prayerTimeStr,
+                    durationSeconds = config.durationSeconds,
+                    audioMode = config.mode,
+                )
+                val audioStatus = AdhanMediaEngine.start(
+                    context = context.applicationContext,
+                    alarmId = alarmId,
+                    prayerKey = prayerKey,
+                )
+                AdhanAlarmScheduler.appendDebugLog(context, "rx_fb_audio:$audioStatus")
                 val notification = AdhanAlarmScheduler.buildAlarmNotification(
                     context = context,
                     alarmId = alarmId,
@@ -90,9 +85,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     popupIntent = popupIntent,
                 )
                 nm.notify(alarmId, notification)
-            } catch (_: Exception) {}
-            try {
-                context.startActivity(popupIntent, AdhanAlarmScheduler.backgroundLaunchOptionsBundle())
+                context.startActivity(popupIntent)
             } catch (_: Exception) {}
         }
     }

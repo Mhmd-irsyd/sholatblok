@@ -80,88 +80,63 @@ class AdhanAlarmService : Service() {
         val prayerName = intent?.getStringExtra("prayer_name") ?: "Waktu Sholat"
         val prayerTimeStr = intent?.getStringExtra("prayer_time_str") ?: ""
 
-        val config = AdhanAlarmScheduler.getAudioConfig(this, prayerKey)
-        val popupIntent = AdhanAlarmScheduler.buildPopupIntent(
-            context = this,
-            alarmId = alarmId,
-            prayerKey = prayerKey,
-            prayerName = prayerName,
-            prayerTimeStr = prayerTimeStr,
-            durationSeconds = config.durationSeconds,
-            audioMode = config.mode,
-        )
-        val notification = AdhanAlarmScheduler.buildAlarmNotification(
-            context = this,
-            alarmId = alarmId,
-            prayerName = prayerName,
-            popupIntent = popupIntent,
-        )
-
-        // 1. Kirim startForeground dengan fullScreenIntent SAAT LAYAR MASIH MATI,
-        // sehingga SystemUI memicu FullScreenIntent sebelum wakeLock menyalakan layar.
-        var fgsStarted = false
         try {
-            val primaryType = when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                else -> 0
-            }
-            ServiceCompat.startForeground(this, alarmId, notification, primaryType)
-            fgsStarted = true
-            AdhanAlarmScheduler.appendDebugLog(this, "fgs_ok")
-        } catch (e: Exception) {
-            AdhanAlarmScheduler.appendDebugLog(this, "fgs_err1:${e.javaClass.simpleName}")
+            val config = AdhanAlarmScheduler.getAudioConfig(this, prayerKey)
+            val popupIntent = AdhanAlarmScheduler.buildPopupIntent(
+                context = this,
+                alarmId = alarmId,
+                prayerKey = prayerKey,
+                prayerName = prayerName,
+                prayerTimeStr = prayerTimeStr,
+                durationSeconds = config.durationSeconds,
+                audioMode = config.mode,
+            )
+            val notification = AdhanAlarmScheduler.buildAlarmNotification(
+                context = this,
+                alarmId = alarmId,
+                prayerName = prayerName,
+                popupIntent = popupIntent,
+            )
+
+            // 1. Promosikan ke ForegroundService (mediaPlayback diizinkan oleh setAlarmClock)
+            // dengan FullScreenIntent saat layar masih mati agar SystemUI memunculkan pop-up.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                try {
-                    ServiceCompat.startForeground(
-                        this,
-                        alarmId,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-                    )
-                    fgsStarted = true
-                    AdhanAlarmScheduler.appendDebugLog(this, "fgs_ok2")
-                } catch (e2: Exception) {
-                    AdhanAlarmScheduler.appendDebugLog(this, "fgs_err2:${e2.javaClass.simpleName}")
-                }
+                ServiceCompat.startForeground(
+                    this,
+                    alarmId,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+            } else {
+                startForeground(alarmId, notification)
             }
-        }
+            AdhanAlarmScheduler.appendDebugLog(this, "fgs_ok")
 
-        if (!fgsStarted) {
+            // 2. Putar audio adzan segera
+            val audioStatus = AdhanMediaEngine.start(
+                context = applicationContext,
+                alarmId = alarmId,
+                prayerKey = prayerKey,
+                onStopped = { stopSelfCleanly() },
+            )
+            AdhanAlarmScheduler.appendDebugLog(this, "svc_audio:$audioStatus")
+
+            // 3. Luncurkan Activity pop-up (aktif langsung saat layar menyala / diizinkan OEM)
             try {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(alarmId, notification)
-            } catch (_: Exception) {}
-        }
+                startActivity(popupIntent)
+                AdhanAlarmScheduler.appendDebugLog(this, "svc_act_ok")
+            } catch (e: Exception) {
+                AdhanAlarmScheduler.appendDebugLog(this, "svc_act_err:${e.javaClass.simpleName}")
+            }
 
-        // 2. Mulai putar audio adzan segera setelah ForegroundService aktif
-        val audioStatus = AdhanMediaEngine.start(
-            context = applicationContext,
-            alarmId = alarmId,
-            prayerKey = prayerKey,
-            onStopped = { stopSelfCleanly() },
-        )
-        AdhanAlarmScheduler.appendDebugLog(this, "svc_audio:$audioStatus")
-
-        // 3. Coba luncurkan Activity pop-up (efektif saat layar menyala / izin overlay aktif)
-        try {
-            startActivity(popupIntent, AdhanAlarmScheduler.backgroundLaunchOptionsBundle())
-            AdhanAlarmScheduler.appendDebugLog(this, "svc_act_ok")
+            // 4. Cadangan nyalakan layar setelah 350ms apabila layar masih gelap
+            delayedWakeRunnable?.let { handler.removeCallbacks(it) }
+            val wakeTask = Runnable { acquireScreenWakeLock() }
+            delayedWakeRunnable = wakeTask
+            handler.postDelayed(wakeTask, 350L)
         } catch (e: Exception) {
-            AdhanAlarmScheduler.appendDebugLog(this, "svc_act_err:${e.javaClass.simpleName}")
-        }
-
-        // 4. Beri jeda singkat (350ms) agar SystemUI memproses FullScreenIntent terlebih dahulu,
-        // lalu nyalakan layar secara fisik sebagai cadangan bila layar masih mati.
-        delayedWakeRunnable?.let { handler.removeCallbacks(it) }
-        val wakeTask = Runnable { acquireScreenWakeLock() }
-        delayedWakeRunnable = wakeTask
-        handler.postDelayed(wakeTask, 350L)
-
-        if (!fgsStarted) {
-            stopSelf()
+            AdhanAlarmScheduler.appendDebugLog(this, "svc_fatal:${e.javaClass.simpleName}:${e.message}")
+            e.printStackTrace()
         }
 
         return START_NOT_STICKY

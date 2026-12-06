@@ -1,6 +1,5 @@
 package com.sholatblok.sholatblok
 
-import android.app.ActivityOptions
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -25,7 +24,7 @@ object AdhanAlarmScheduler {
     private const val KEY_ALARMS_JSON = "scheduled_alarms_json"
     private const val KEY_DURATION = "adhan_duration_seconds"
     private const val KEY_DEBUG_LOG = "last_alarm_debug_log"
-    const val POPUP_CHANNEL_ID = "sholatblok_adhan_popup_v5"
+    const val POPUP_CHANNEL_ID = "sholatblok_adhan_popup_v6"
 
     fun scheduleAlarm(
         context: Context,
@@ -41,8 +40,6 @@ object AdhanAlarmScheduler {
         try {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-            // Intent yang dijalankan oleh AlarmManager.setAlarmClock -> WAJIB BroadcastReceiver
-            // agar mendapat pengecualian Doze & izin startForegroundService di Android 14/15/16
             val receiverIntent = Intent(context, AdhanAlarmReceiver::class.java).apply {
                 action = "com.sholatblok.ACTION_FIRE_ADHAN"
                 putExtra("adhan_prayer_key", prayerKey)
@@ -58,7 +55,6 @@ object AdhanAlarmScheduler {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-            // ShowIntent untuk ikon jam sistem Android (ketika user mengetuk ikon alarm)
             val showIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -94,7 +90,6 @@ object AdhanAlarmScheduler {
             )
             alarmManager.cancel(receiverPendingIntent)
 
-            // Bersihkan juga kompatibilitas ID lama (+500 & MainActivity PendingIntent lama)
             val oldReceiverPendingIntent = PendingIntent.getBroadcast(
                 context,
                 id + 500,
@@ -196,17 +191,6 @@ object AdhanAlarmScheduler {
         return AdhanAudioConfig(mode = mode, customPath = customPath, durationSeconds = duration)
     }
 
-    fun backgroundLaunchOptionsBundle(): android.os.Bundle? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ActivityOptions.makeBasic().apply {
-                pendingIntentBackgroundActivityStartMode =
-                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-            }.toBundle()
-        } else {
-            null
-        }
-    }
-
     fun buildPopupIntent(
         context: Context,
         alarmId: Int,
@@ -236,14 +220,14 @@ object AdhanAlarmScheduler {
             if (nm.getNotificationChannel(POPUP_CHANNEL_ID) == null) {
                 val channel = NotificationChannel(
                     POPUP_CHANNEL_ID,
-                    "Layar Penuh Alarm Adzan",
+                    "Alarm Waktu Sholat",
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = "Membangunkan layar kunci saat waktu sholat tiba"
+                    description = "Layar penuh alarm adzan saat waktu sholat tiba"
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     setBypassDnd(true)
                     enableLights(true)
-                    enableVibration(false)
+                    enableVibration(true)
                     setSound(null, null)
                 }
                 nm.createNotificationChannel(channel)
@@ -258,12 +242,13 @@ object AdhanAlarmScheduler {
         popupIntent: Intent,
     ): Notification {
         ensurePopupChannel(context)
+        // PENTING: Jangan pernah memasukkan setPendingIntentBackgroundActivityStartMode saat membuat
+        // PendingIntent.getActivity(), karena di Android 14/15/16 akan melempar IllegalArgumentException!
         val fullScreenPendingIntent = PendingIntent.getActivity(
             context,
             alarmId,
             popupIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            backgroundLaunchOptionsBundle(),
         )
         return NotificationCompat.Builder(context, POPUP_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
@@ -273,6 +258,7 @@ object AdhanAlarmScheduler {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
             .build()
@@ -306,7 +292,7 @@ object AdhanAlarmScheduler {
         prayerName: String,
         prayerTimeStr: String,
     ) {
-        if (id == 777 || id >= 900) return // Jangan simpan test/snooze ke daftar boot
+        if (id == 777 || id >= 900) return
         val prefs = context.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_ALARMS_JSON, null)
         val arr = if (raw != null) {
