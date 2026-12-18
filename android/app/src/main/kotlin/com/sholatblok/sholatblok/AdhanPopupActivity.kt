@@ -25,6 +25,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
@@ -34,6 +35,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -52,8 +55,10 @@ class AdhanPopupActivity : Activity() {
 
     private var createdAtMs: Long = 0L
     private var resumedWhileInteractive: Boolean = false
+    private var hasGainedWindowFocus: Boolean = false
     private var hasStoppedByAction: Boolean = false
     private var receiverRegistered: Boolean = false
+    private var backInvokedCallback: OnBackInvokedCallback? = null
 
     private val finishedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -91,6 +96,12 @@ class AdhanPopupActivity : Activity() {
         val filter = IntentFilter(AdhanAlarmService.ACTION_ADHAN_FINISHED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(finishedReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            val cb = OnBackInvokedCallback { stopAdhanAndFinish() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                cb,
+            )
+            backInvokedCallback = cb
         } else {
             registerReceiver(finishedReceiver, filter)
         }
@@ -102,6 +113,9 @@ class AdhanPopupActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        hasStoppedByAction = false
+        hasGainedWindowFocus = false
+        createdAtMs = System.currentTimeMillis()
         volumeControlStream = AudioManager.STREAM_MUSIC
         applyLockScreenWindowFlags()
         styleSystemBars()
@@ -555,6 +569,17 @@ class AdhanPopupActivity : Activity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            hasGainedWindowFocus = true
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm?.isInteractive == true) {
+                resumedWhileInteractive = true
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -566,15 +591,26 @@ class AdhanPopupActivity : Activity() {
                 if (!isFinishing && pmDelayed?.isInteractive == true) {
                     resumedWhileInteractive = true
                 }
-            }, 450L)
+            }, 300L)
         }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        // Dipanggil instan oleh Android saat user menekan tombol Home atau Recent Apps di navbar bawah
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val elapsed = System.currentTimeMillis() - createdAtMs
-        if (!hasStoppedByAction && elapsed > 600L && pm?.isInteractive == true) {
+        if (!hasStoppedByAction && pm?.isInteractive != false) {
+            stopAdhanAndFinish()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (!hasStoppedByAction &&
+            !isChangingConfigurations &&
+            (isFinishing || (hasGainedWindowFocus && pm?.isInteractive == true))
+        ) {
             stopAdhanAndFinish()
         }
     }
@@ -583,15 +619,23 @@ class AdhanPopupActivity : Activity() {
         super.onStop()
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
         val elapsed = System.currentTimeMillis() - createdAtMs
+        val readyToDismiss = hasGainedWindowFocus || elapsed > 800L
         if (!hasStoppedByAction &&
-            !isFinishing &&
             !isChangingConfigurations &&
             resumedWhileInteractive &&
-            pm?.isInteractive == true &&
-            elapsed > 1200L
+            readyToDismiss &&
+            pm?.isInteractive == true
         ) {
             stopAdhanAndFinish()
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            stopAdhanAndFinish()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
@@ -618,6 +662,18 @@ class AdhanPopupActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacks(countdownRunnable)
         pulseAnimator?.cancel()
+        if (!isChangingConfigurations && !hasStoppedByAction) {
+            AdhanAlarmService.stopAlarm(this)
+            hasStoppedByAction = true
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback?.let {
+                try {
+                    onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+                } catch (_: Exception) {}
+            }
+            backInvokedCallback = null
+        }
         if (receiverRegistered) {
             try {
                 unregisterReceiver(finishedReceiver)
